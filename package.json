@@ -1,0 +1,33 @@
+{
+  "name": "freeshow-lyrics",
+  "version": "1.5.0",
+  "description": "Scrolling lyrics for FreeShow",
+  "author": "Wisdom Ita",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "local.freeshow.lyrics",
+    "productName": "FreeShow Lyrics",
+    "files": [
+      "*.js",
+      "*.html",
+      "package.json",
+      "icon.ico"
+    ],
+    "win": {
+      "target": "portable",
+      "icon": "icon.ico"
+    }
+  },
+  "allowScripts": {
+    "electron-winstaller": false
+  },
+  "license": "SEE LICENSE IN LICENSE"
+}

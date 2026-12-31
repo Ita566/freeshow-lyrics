@@ -1,0 +1,130 @@
+<!doctype html><meta charset="utf-8">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:transparent}
+#col{position:absolute;left:8vw;right:8vw;top:0;transition:transform .4s cubic-bezier(.22,.61,.36,1),opacity .25s;transition-property:transform,opacity;will-change:transform}
+p{margin:0 0 .7em;white-space:pre-wrap;font-weight:700;line-height:1.25;text-shadow:0 .06em .25em #000;transition-property:opacity,filter,transform}
+.t{color:var(--tc)}
+.on .m{color:var(--ac)}
+.on .t{color:var(--tac)}
+.now #col,.now p{transition:none!important}
+</style>
+<div id="col"></div>
+<script>
+// Inside the app, updates arrive from Electron. In FreeShow, they arrive from the web feed.
+let ipcRenderer
+const preview = location.search === '?preview'
+if (preview) ipcRenderer = { on() {} }
+else if (typeof require === 'function') ipcRenderer = require('electron').ipcRenderer
+else {
+  const feed = new EventSource('/events')
+  ipcRenderer = { on: (type, fn) => feed.addEventListener(type, e => fn(null, JSON.parse(e.data))) }
+}
+const col = document.getElementById('col')
+let key = '', last = null, cfg = {}
+// Which lines of a tagged slide are translation: "TR" uses the app setting, "TR: 3-4" overrides it
+function noteLines(note, count) {
+  const key = (cfg.trKey || '').trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const item = '(?:last|\\d+(?:\\s*-\\s*\\d+)?)'
+  const found = key && new RegExp(`(?<![\\p{L}\\p{N}])${key}(?![\\p{L}\\p{N}])(?:\\s*[:=]?\\s*(${item}(?:[ ,]+${item})*))?`, 'iu').exec(note || '')
+  const set = new Set()
+  if (!found) return set
+  for (const part of (found[1] || String(cfg.trLines)).toLowerCase().match(/last|\d+(\s*-\s*\d+)?/g) || []) {
+    if (part === 'last') { set.add(count - 1); continue }
+    const [a, b = a] = part.split('-').map(Number)
+    for (let i = a; i <= Math.min(b, count); i++) set.add(i - 1)
+  }
+  return set
+}
+function draw(s) {
+  last = s
+  const sig = [s.key, cfg.mainLines, cfg.trMode, cfg.trKey, cfg.trLines, ...s.lines.map(l => l.text + (l.note || ''))].join('|')
+  if (sig !== key) { key = sig; col.replaceChildren(...s.lines.map(l => { const p = document.createElement('p'); const tagged = cfg.trMode === 'notes' ? noteLines(l.note, l.text.split('\n').length) : null
+    l.text.split('\n').forEach((text, i) => {
+    const n = Number(cfg.trMode), count = l.text.split('\n').length
+    const tr = tagged ? tagged.has(i) : n ? i % (n + 1) === n : cfg.trMode === 'last' ? count > 1 && i === count - 1 : cfg.trMode === 'first' && i >= cfg.mainLines
+    p.append(Object.assign(document.createElement('div'), { textContent: text, className: tr ? 't' : 'm' }))
+  }); p.hidden = !l.text; return p })) }
+  col.style.opacity = s.index < 0 ? 0 : 1
+  if (s.index < 0) return
+  const ps = [...col.children]
+  let at = s.index
+  while (at > 0 && ps[at]?.hidden) at--
+  if (!ps[at]) return
+  const style = cfg.animStyle, anchor = innerHeight * cfg.position / 100
+  const shift = anchor - ps[at].offsetTop - ps[at].offsetHeight / 2
+  const curve = { gentle: 'cubic-bezier(.22,.61,.36,1)', snappy: 'cubic-bezier(.1,.9,.2,1)', springy: 'cubic-bezier(.34,1.4,.5,1)', linear: 'linear' }[cfg.easing]
+  const perLine = style === 'parallax' || style === 'fade'
+  col.style.transitionTimingFunction = curve
+  col.style.transitionProperty = perLine ? 'opacity' : 'transform,opacity'
+  col.style.transform = perLine ? 'none' : `translate3d(0,${shift}px,0)`
+  col.style.left = col.style.right = style === '3d' ? '14vw' : '8vw'
+  col.style.transformStyle = style === '3d' ? 'preserve-3d' : 'flat'
+  document.body.style.perspective = style === '3d' ? cfg.perspective + 'px' : 'none'
+  document.body.style.perspectiveOrigin = `50% ${cfg.position}%`
+  ps.forEach((p, i) => {
+    const d = i - at
+    const n = Math.min(Math.abs(d), 5), side = Math.sign(d)
+    let move = 'none', time = cfg.duration
+    if (style === '3d') move = d === 0 ? `translateZ(${cfg.depth}px)` : `translateZ(${-cfg.depth * n / 2}px) rotateX(${-side * cfg.tilt}deg)`
+    if (style === 'zoom') move = `scale(${d === 0 ? cfg.activeScale : cfg.otherScale})`
+    if (style === 'parallax') {
+      move = `translate3d(${cfg.drift * n}vw,${shift + d * cfg.spread * innerHeight / 1080}px,0)`
+      time = cfg.duration * (1 + n * cfg.lag)
+    }
+    if (style === 'fade') move = `translate3d(0,${anchor - p.offsetTop - p.offsetHeight / 2 + side * cfg.rise * innerHeight / 100}px,0)`
+    p.style.transform = move
+    p.style.transformOrigin = cfg.align + ' center'
+    p.style.transitionDuration = time + 's'
+    p.style.transitionTimingFunction = curve
+    // lines far from the active one are not drawn at all
+    const far = d < -4 || d > 10
+    p.style.visibility = far ? 'hidden' : 'visible'
+    if (far) { p.style.filter = 'none'; return }
+    p.style.opacity = d === 0 ? (at === s.index ? 1 : .4) : d < 0 ? Math.max(0, .3 + d * .15) : Math.max(0, cfg.upcoming - (d - 1) * cfg.fadeStep)
+    if (style === 'fade' && d !== 0) p.style.opacity = 0
+    p.classList.toggle('on', d === 0)
+    p.style.filter = d === 0 || !cfg.blur ? 'none' : `blur(${cfg.blur}px)`
+  })
+}
+if (!preview) ipcRenderer.on('state', (e, s) => draw(s))
+ipcRenderer.on('style', (e, c) => applyStyle(c))
+function applyStyle(c) {
+  cfg = c
+  Object.assign(col.style, { fontSize: c.fontSize + 'vh', fontFamily: `"${c.font}", sans-serif`, color: c.color,
+    fontWeight: c.weight, fontStyle: c.italic ? 'italic' : 'normal', textTransform: c.caps ? 'uppercase' : 'none',
+    letterSpacing: c.tracking + 'em', textAlign: c.align, lineHeight: c.lineHeight, transitionDuration: c.duration + 's, .25s' })
+  let css = document.getElementById('dyn') || document.head.appendChild(Object.assign(document.createElement('style'), { id: 'dyn' }))
+  col.style.setProperty('--ac', c.activeColor); col.style.setProperty('--tc', c.tColor); col.style.setProperty('--tac', c.tActiveColor)
+  css.textContent = `p{text-shadow:${c.shadow ? `0 .06em ${.25 * c.shadow}em rgba(0,0,0,${Math.min(1, c.shadow)})` : 'none'}}.t{font-size:${c.tSize}%;font-weight:${c.tWeight};font-style:${c.tItalic ? 'italic' : 'normal'};margin-top:${c.tGap}em}p{margin-bottom:${c.gap}em;font-weight:inherit;line-height:inherit;transition-duration:${c.duration}s}`
+  if (last) requestAnimationFrame(() => draw(last))
+}
+// Settings preview: driven directly by the Settings window
+if (preview) {
+  document.documentElement.style.background = '#0d0c16'
+  const lines = [1, 2, 3, 4, 5, 6].map(n => ({ text: [1, 2, 3, 4].map(k => `Sample slide ${n}, line ${k}`).join('\n') }))
+  const motion = ['animStyle', 'easing', 'duration', 'depth', 'tilt', 'perspective', 'lag', 'spread', 'drift', 'activeScale', 'otherScale', 'rise']
+  let n = 1, sampling = false, live = { lines: [], index: -1 }, timer, replay
+  const current = () => sampling ? { key: 'sample', lines: lines.map((l, i) => ({ ...l, note: i % 2 ? cfg.trKey : '' })), index: n } : live
+  const instantly = fn => {
+    document.body.classList.add('now'); fn(); col.offsetHeight
+    requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove('now')))
+  }
+  const play = () => { clearInterval(timer); if (sampling) timer = setInterval(() => { n = (n + 1) % lines.length; draw(current()) }, 3000) }
+  addEventListener('message', ({ source, data }) => {
+    if (source !== parent) return
+    if (data.style) {
+      instantly(() => { applyStyle(data.style); draw(current()) })
+      // show the movement again after a motion setting changes
+      if (motion.includes(data.changed) && sampling) {
+        clearTimeout(replay); clearInterval(timer)
+        replay = setTimeout(() => {
+          instantly(() => draw({ ...current(), index: (n + lines.length - 1) % lines.length }))
+          setTimeout(() => { draw(current()); play() }, 80)
+        }, 250)
+      }
+    }
+    if ('sample' in data) { sampling = data.sample; instantly(() => draw(current())); play() }
+    if (data.state) { live = data.state; if (!sampling) draw(live) }
+  })
+}
+</script>
