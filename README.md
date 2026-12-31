@@ -3,13 +3,12 @@
 Scrolling, Spotify-style lyrics for [FreeShow](https://freeshow.app) on Windows. It follows the live slide and shows the lyrics on screen or inside a FreeShow overlay.
 
 *Unofficial community project. Not affiliated with FreeShow, ChurchApps or Spotify.*
-![FreeShow Lyrics main view](docs\Previews\Preview.gif)
 
-| Smooth scroll | 3D space | Zoom focus |
+![FreeShow Lyrics preview](docs/Previews/Preview.gif)
+
+| Smooth scroll | 3D tilt | Zoom focus |
 |:---:|:---:|:---:|
-| ![Smooth scroll](docs\Previews\Smooth Scroll.gif) | ![3D space](docs\Previews\3D Tilt Scroll.gif) | ![Zoom focus](docs\Previews\Zoom Scroll.gif) |
-
-*Shown over a sample background. In FreeShow, the lyrics sit over your own background or video.*
+| ![Smooth scroll](docs/Previews/Smooth%20Scroll.gif) | ![3D tilt](docs/Previews/3D%20Tilt%20Scroll.gif) | ![Zoom focus](docs/Previews/Zoom%20Scroll.gif) |
 
 *Shown over a sample background. In FreeShow, the lyrics sit over your own background or video.*
 
